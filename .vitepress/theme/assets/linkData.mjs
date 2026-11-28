@@ -94,7 +94,7 @@ const linkData = [
       },
       {
         name: "MTF.LGBT",
-        avatar: "https://avatars.githubusercontent.com/u/177436503?v=4&size=64",
+        avatar: "/images/friend/mtflgbt.png",
         desc: "A gift for all Transgender community",
         url: "https://mtf.lgbt/",
       },
