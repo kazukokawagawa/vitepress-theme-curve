@@ -22,6 +22,15 @@
           <span class="name">主题</span>
         </a>
         -->
+        <a
+          class="wormhole link"
+          href="https://www.foreverblog.cn/go.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="虫洞 · 随机访问十年之约成员博客"
+        >
+          <img :src="wormholeImage" alt="十年之约虫洞" />
+        </a>
         <a class="rss link" href="https://chiyu.it/rss.xml" target="_blank">
           <i class="iconfont icon-rss" />
           <span class="name">订阅</span>
@@ -52,7 +61,15 @@ import SystemStatus from "@/components/SystemStatus.vue";
 
 const store = mainStore();
 const { theme } = useData();
-const { footerIsShow } = storeToRefs(store);
+const { footerIsShow, themeValue } = storeToRefs(store);
+
+// Keep the server-rendered and pre-hydration badge stable, then follow the active theme.
+const isMounted = ref(false);
+const wormholeImage = computed(() =>
+  isMounted.value && themeValue.value === "dark"
+    ? "https://www.foreverblog.cn/assets/logo/wormhole_v2_light.webp"
+    : "https://www.foreverblog.cn/assets/logo/wormhole_v2_dark.webp",
+);
 
 // 视窗监听器
 const observer = ref(null);
@@ -76,6 +93,7 @@ const isShowFooter = () => {
 
 onMounted(() => {
   thisYear.value = new Date().getFullYear();
+  isMounted.value = true;
   isShowFooter();
 });
 
@@ -168,6 +186,14 @@ onBeforeUnmount(() => {
         }
         .dark-badge {
           display: none;
+        }
+      }
+      .wormhole {
+        padding: 3px 8px;
+        img {
+          display: block;
+          width: auto;
+          height: 32px;
         }
       }
     }
