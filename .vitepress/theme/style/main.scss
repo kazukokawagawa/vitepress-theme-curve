@@ -92,11 +92,7 @@ html {
     --main-card-second-background: #21232ab5;
 
     .main-nav {
-      backdrop-filter: blur(20px);
-
-      &.top {
-        backdrop-filter: blur(0);
-      }
+      backdrop-filter: blur(calc(var(--nav-p, 1) * 20px));
 
       @media (max-width: 768px) {
         &.down {

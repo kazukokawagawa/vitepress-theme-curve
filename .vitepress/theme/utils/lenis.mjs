@@ -1,6 +1,59 @@
 import Lenis from "lenis";
 
 let lenis = null;
+const scrollSubscribers = new Set();
+let offLenisScrollEvent = null;
+let nativeScrollHandler = null;
+
+const notifyScrollSubscribers = (payload) => {
+  for (const callback of Array.from(scrollSubscribers)) {
+    callback(payload);
+  }
+};
+
+const syncScrollSource = () => {
+  if (typeof window === "undefined") return;
+
+  if (scrollSubscribers.size === 0) {
+    offLenisScrollEvent?.();
+    offLenisScrollEvent = null;
+    if (nativeScrollHandler) {
+      window.removeEventListener("scroll", nativeScrollHandler);
+      nativeScrollHandler = null;
+    }
+    return;
+  }
+
+  if (lenis) {
+    if (nativeScrollHandler) {
+      window.removeEventListener("scroll", nativeScrollHandler);
+      nativeScrollHandler = null;
+    }
+    if (!offLenisScrollEvent) {
+      offLenisScrollEvent = lenis.on("scroll", (instance) => {
+        notifyScrollSubscribers({
+          scroll: instance.scroll,
+          velocity: instance.velocity,
+          direction: instance.direction,
+        });
+      });
+    }
+    return;
+  }
+
+  offLenisScrollEvent?.();
+  offLenisScrollEvent = null;
+  if (!nativeScrollHandler) {
+    nativeScrollHandler = () => {
+      notifyScrollSubscribers({
+        scroll: window.scrollY,
+        velocity: 0,
+        direction: 0,
+      });
+    };
+    window.addEventListener("scroll", nativeScrollHandler, { passive: true });
+  }
+};
 
 /**
  * 初始化全站唯一的 Lenis 实例。
@@ -19,30 +72,33 @@ export const initLenis = () => {
     respectReducedMotion: true,
   });
 
+  syncScrollSource();
   return lenis;
 };
 
 export const destroyLenis = () => {
+  offLenisScrollEvent?.();
+  offLenisScrollEvent = null;
   lenis?.destroy();
   lenis = null;
+  syncScrollSource();
 };
 
 /**
- * 订阅滚动位置（每帧一次）。Lenis 未初始化时回退到原生 scroll 事件。
- * @param {(state: { scroll: number }) => void} callback
+ * 订阅滚动位置（每帧一次）。Lenis 初始化前临时回退到原生 scroll，初始化后自动切换为 Lenis 事件。
+ * @param {(state: { scroll: number, velocity: number, direction: number }) => void} callback
  * @returns {() => void} 取消订阅
  */
 export const onLenisScroll = (callback) => {
-  if (typeof window === "undefined") return () => {};
+  if (typeof window === "undefined" || typeof callback !== "function") return () => {};
 
-  if (lenis) {
-    const off = lenis.on("scroll", (instance) => callback({ scroll: instance.scroll }));
-    if (typeof off === "function") return off;
-  }
+  scrollSubscribers.add(callback);
+  syncScrollSource();
 
-  const handler = () => callback({ scroll: window.scrollY });
-  window.addEventListener("scroll", handler, { passive: true });
-  return () => window.removeEventListener("scroll", handler);
+  return () => {
+    scrollSubscribers.delete(callback);
+    syncScrollSource();
+  };
 };
 
 /**

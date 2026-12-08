@@ -1,6 +1,9 @@
 <template>
   <header class="main-header">
-    <nav :class="['main-nav', scrollData.direction, { top: scrollData.height === 0 }]">
+    <nav
+      ref="navRef"
+      :class="['main-nav', navDirection, { top: isAtTop, scrubbing: isScrubbing }]"
+    >
       <div class="nav-all">
         <!-- 导航栏左侧 -->
         <div class="left-nav">
@@ -127,6 +130,7 @@
 import { storeToRefs } from "pinia";
 import { mainStore } from "@/store";
 import { smoothScrolling, shufflePost } from "@/utils/helper";
+import { onLenisScroll } from "@/utils/lenis.mjs";
 import { usePostData } from "@/utils/usePostData.mjs";
 
 const router = useRouter();
@@ -147,9 +151,71 @@ const { site, theme, frontmatter, page } = useData();
 // 文章索引（异步加载，不再是 theme.postData）
 const { postData, loadPostData } = usePostData();
 
+// 顶部渐变与滚动方向（由 Lenis 逐帧驱动，120px 区间内连续插值）
+const NAV_FADE_RANGE = 120;
+const DIRECTION_THRESHOLD = 12;
+const navRef = ref(null);
+const isAtTop = ref(true);
+const isScrubbing = ref(true);
+const navDirection = ref("up");
+let offNavScroll = null;
+let lastNavP = -1;
+let lastDirScroll = 0;
+
+const updateNavScroll = (scroll) => {
+  const y = Math.max(scroll, 0);
+  const p = Math.min(y / NAV_FADE_RANGE, 1);
+
+  if (navRef.value && ((Math.abs(p - lastNavP) >= 0.002 || p === 0 || p === 1) && p !== lastNavP)) {
+    lastNavP = p;
+    navRef.value.style.setProperty("--nav-p", p.toFixed(3));
+  }
+
+  const atTop = y <= 1;
+  isAtTop.value = atTop;
+  isScrubbing.value = y < NAV_FADE_RANGE;
+
+  if (atTop) {
+    navDirection.value = "up";
+    lastDirScroll = y;
+    return;
+  }
+
+  // 从顶部刚开始下滑时尽早切入 down，保证 0~120px 渐变连贯；其余区间用 12px 滞回防抖
+  if (lastDirScroll <= 1 && y > 2) {
+    navDirection.value = "down";
+    lastDirScroll = y;
+    return;
+  }
+
+  const delta = y - lastDirScroll;
+  if (delta > 0) {
+    if (navDirection.value === "down") {
+      lastDirScroll = y;
+    } else if (delta >= DIRECTION_THRESHOLD) {
+      navDirection.value = "down";
+      lastDirScroll = y;
+    }
+  } else if (delta < 0) {
+    if (navDirection.value === "up") {
+      lastDirScroll = y;
+    } else if (delta <= -DIRECTION_THRESHOLD) {
+      navDirection.value = "up";
+      lastDirScroll = y;
+    }
+  }
+};
+
 onMounted(() => {
   // 挂载时预加载，避免首次点击才发起请求
   loadPostData();
+  offNavScroll = onLenisScroll(({ scroll }) => updateNavScroll(scroll));
+  updateNavScroll(window.scrollY);
+});
+
+onBeforeUnmount(() => {
+  offNavScroll?.();
+  offNavScroll = null;
 });
 
 // 随机前往一篇文章
@@ -172,6 +238,7 @@ const goRandomPost = async () => {
   z-index: 1000;
   animation: show 0.3s backwards;
   .main-nav {
+    --nav-p: 0;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -182,6 +249,13 @@ const goRandomPost = async () => {
     width: 100vw;
     height: 60px;
     background-color: var(--main-card-background);
+    @supports (background-color: color-mix(in srgb, red 50%, transparent)) {
+      background-color: color-mix(
+        in srgb,
+        var(--main-card-background) calc(var(--nav-p) * 100%),
+        transparent
+      );
+    }
     transition:
       background-color 0.3s,
       backdrop-filter 0.3s;
@@ -193,7 +267,14 @@ const goRandomPost = async () => {
       left: 0;
       bottom: 0;
       background-color: var(--main-card-border);
+      opacity: var(--nav-p);
       transition: opacity 0.3s;
+    }
+    &.scrubbing {
+      transition: none;
+      &::after {
+        transition: none;
+      }
     }
     &.top {
       background-color: transparent;
@@ -206,17 +287,60 @@ const goRandomPost = async () => {
     &.up {
       .nav-all {
         .site-menu {
-          transform: translateY(0);
+          transform: translate3d(0, 0, 0);
           opacity: 1;
+          pointer-events: auto;
         }
         .site-title {
-          transform: translateY(50px);
+          transform: translate3d(0, 28px, 0);
           opacity: 0;
+          pointer-events: none;
         }
       }
       @media (max-width: 768px) {
         .nav-center {
-          top: -80px;
+          top: 0;
+          opacity: 0;
+          transform: translate3d(0, -100%, 0);
+          pointer-events: none;
+        }
+      }
+    }
+    &.down:not(.top) {
+      .nav-all {
+        .site-menu {
+          pointer-events: none;
+        }
+        .site-title {
+          pointer-events: auto;
+        }
+      }
+      @media (max-width: 768px) {
+        .nav-center {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+          pointer-events: auto;
+        }
+      }
+    }
+    &.scrubbing.down:not(.top) {
+      .nav-all {
+        .site-menu {
+          opacity: calc(1 - var(--nav-p));
+          transform: translate3d(0, calc(var(--nav-p) * -28px), 0);
+          transition: none;
+        }
+        .site-title {
+          opacity: var(--nav-p);
+          transform: translate3d(0, calc((1 - var(--nav-p)) * 28px), 0);
+          transition: none;
+        }
+      }
+      @media (max-width: 768px) {
+        .nav-center {
+          opacity: var(--nav-p);
+          transform: translate3d(0, calc((1 - var(--nav-p)) * -100%), 0);
+          transition: none;
         }
       }
     }
@@ -356,7 +480,9 @@ const goRandomPost = async () => {
       width: 100%;
       height: 60px;
       overflow: hidden;
-      transition: top 0.3s;
+      transition:
+        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
       .site-menu {
         position: absolute;
         width: fit-content;
@@ -367,10 +493,10 @@ const goRandomPost = async () => {
         align-items: center;
         z-index: 10;
         opacity: 0;
-        transform: translateY(-50px);
+        transform: translate3d(0, -28px, 0);
         transition:
-          transform 0.3s,
-          opacity 0.3s;
+          transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
         .menu-item {
           position: relative;
           padding: 0 0.4rem;
@@ -499,8 +625,8 @@ const goRandomPost = async () => {
         overflow: hidden;
         white-space: nowrap;
         transition:
-          transform 0.3s,
-          opacity 0.3s;
+          transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
         cursor: pointer;
         &::after {
           content: "返回顶部";
@@ -673,6 +799,17 @@ const goRandomPost = async () => {
       background-color: var(--main-color);
       .iconfont {
         color: var(--main-card-background);
+      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .main-nav {
+      .nav-all {
+        .nav-center,
+        .site-menu,
+        .site-title {
+          transform: none !important;
+        }
       }
     }
   }
