@@ -28,6 +28,24 @@ export const destroyLenis = () => {
 };
 
 /**
+ * 订阅滚动位置（每帧一次）。Lenis 未初始化时回退到原生 scroll 事件。
+ * @param {(state: { scroll: number }) => void} callback
+ * @returns {() => void} 取消订阅
+ */
+export const onLenisScroll = (callback) => {
+  if (typeof window === "undefined") return () => {};
+
+  if (lenis) {
+    const off = lenis.on("scroll", (instance) => callback({ scroll: instance.scroll }));
+    if (typeof off === "function") return off;
+  }
+
+  const handler = () => callback({ scroll: window.scrollY });
+  window.addEventListener("scroll", handler, { passive: true });
+  return () => window.removeEventListener("scroll", handler);
+};
+
+/**
  * 使用 Lenis 滚动；实例尚未挂载时回退到浏览器原生平滑滚动。
  * @param {number|string|HTMLElement} target 目标位置、选择器或元素
  * @param {object} options Lenis 滚动参数

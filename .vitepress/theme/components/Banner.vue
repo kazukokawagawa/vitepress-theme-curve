@@ -1,5 +1,8 @@
 <template>
   <div v-if="type === 'text'" ref="bannerRoot" :class="['banner', bannerType]" id="main-banner">
+    <!-- 滚动联动层：只承载随滚动的位移/缩放/淡出（--scroll-p），
+         与 .banner / .subtitle 自身的入场动画分开，避免 forwards 填充覆盖 transform -->
+    <div class="banner-inner" ref="bannerInner">
     <h1 class="title-lockup" :aria-label="`${titleEn} ${cnText}`">
       <span class="title-stage">
         <span class="title-py" ref="titlePy" aria-hidden="true">
@@ -78,6 +81,7 @@
         </span>
       </Transition>
     </div>
+    </div>
     <Transition name="fade" mode="out-in">
       <i v-if="height === 'full'" class="iconfont icon-up" @click="scrollToHome" />
     </Transition>
@@ -114,6 +118,7 @@
 import { mainStore } from '@/store';
 import { getHitokoto } from '@/api';
 import { smoothScrolling } from '@/utils/helper';
+import { onLenisScroll } from '@/utils/lenis.mjs';
 
 const store = mainStore();
 const { theme } = useData();
@@ -431,6 +436,23 @@ function scrollToHome() {
   smoothScrolling(bannerDom.offsetHeight);
 }
 
+// 滚动联动：把首屏滚动进度 0~1 写入 --scroll-p，由 CSS 只驱动 transform / opacity。
+// 离开首屏后进度钳在 1，变化小于阈值不写，避免每帧无效的样式写入。
+const bannerInner = ref(null);
+let offBannerScroll = null;
+let lastScrollP = -1;
+function updateScrollProgress(scroll) {
+  const el = bannerInner.value;
+  const root = bannerRoot.value;
+  if (!el || !root) return;
+  const range = (root.offsetHeight || 300) * 0.8;
+  const p = Math.min(Math.max(scroll / range, 0), 1);
+  if (Math.abs(p - lastScrollP) < 0.002 && p !== 0 && p !== 1) return;
+  if (p === lastScrollP) return;
+  lastScrollP = p;
+  el.style.setProperty('--scroll-p', p.toFixed(3));
+}
+
 // 同步外部 store 的 bannerType
 const bannerType = ref(store.bannerType);
 watch(() => store.bannerType, val => (bannerType.value = val));
@@ -443,11 +465,18 @@ onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
   // 实测 Log / Note 词宽并启动时间线，但都要等标题真正可见（见 observeLayout）
   observeLayout();
+  // 滚动联动：首屏时子组件先于 App.vue 挂载，Lenis 尚未创建，会走原生 scroll 回退；
+  // Lenis 每帧都在驱动真实的 window 滚动，原生事件同样逐帧触发，效果一致。
+  // SPA 返回首页时 Lenis 已存在，则直接订阅 lenis.on('scroll')。
+  offBannerScroll = onLenisScroll(({ scroll }) => updateScrollProgress(scroll));
+  updateScrollProgress(window.scrollY);
 });
 
 onBeforeUnmount(() => {
   layoutObserver?.disconnect();
   layoutObserver = null;
+  offBannerScroll?.();
+  offBannerScroll = null;
   pauseHitokotoCycle();
   if (titleDoneTimer) {
     clearTimeout(titleDoneTimer);
@@ -475,6 +504,22 @@ onBeforeUnmount(() => {
     .subtitle {
       opacity: 0;
       animation: fade-up-opacity 0.8s 0.5s forwards;
+    }
+  }
+  .banner-inner {
+    --scroll-p: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    transform-origin: 50% 40%;
+    // 只用合成层属性：上移 48px、缩小 6%、提前淡出（p≈0.9 时完全透明）
+    transform: translate3d(0, calc(var(--scroll-p) * -48px), 0)
+      scale(calc(1 - var(--scroll-p) * 0.06));
+    opacity: calc(1 - var(--scroll-p) * 1.1);
+    @media (prefers-reduced-motion: reduce) {
+      transform: none;
+      opacity: 1;
     }
   }
   .title-lockup {
