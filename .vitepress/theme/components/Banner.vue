@@ -438,6 +438,7 @@ async function toggleHitokoto() {
     await fetchAndShowHitokoto();
   }
 
+  clearManualSloganTimeout();
   manualSloganTimeout.value = setTimeout(resumeHitokotoCycle, 3000);
 }
 
@@ -486,6 +487,8 @@ function startHitokotoCycle() {
   const elapsed = titleStartedAt ? Date.now() - titleStartedAt : 0;
   const delay = Math.max(titleAnimMs + 3000 - elapsed, 0);
   hitokotoInitialTimeout.value = setTimeout(async () => {
+    hitokotoInitialTimeout.value = null;
+    if (disableAuto.value || document.hidden) return;
     if (hitokotoData.value.hitokoto) {
       // 使用动画期间缓存好的那一句，避免首屏再等一次请求。
       isHitokotoDisplayed.value = true;
@@ -493,6 +496,7 @@ function startHitokotoCycle() {
     } else {
       await fetchAndShowHitokoto();
     }
+    if (disableAuto.value || document.hidden || autoSwitchInterval.value) return;
     autoSwitchInterval.value = setInterval(autoToggleHitokoto, 7000);
     autoSwitchActive.value = true;
   }, delay);
@@ -503,7 +507,7 @@ async function resumeHitokotoCycle() {
   manualSloganTimeout.value = null;
   disableAuto.value = false;
   await fetchAndShowHitokoto();
-  if (!disableAuto.value && !autoSwitchInterval.value) {
+  if (!disableAuto.value && !document.hidden && !autoSwitchInterval.value) {
     autoSwitchInterval.value = setInterval(autoToggleHitokoto, 7000);
     autoSwitchActive.value = true;
   }
@@ -518,6 +522,7 @@ function clearManualSloganTimeout() {
 
 // 暂停所有定时/请求
 function pauseHitokotoCycle() {
+  hitokotoRequestId += 1;
   clearManualSloganTimeout();
   if (hitokotoInitialTimeout.value) {
     clearTimeout(hitokotoInitialTimeout.value);
@@ -708,6 +713,7 @@ onBeforeUnmount(() => {
     line-height: 1;
     text-align: center;
     user-select: none;
+    pointer-events: none;
   }
   .title-stage {
     position: relative;
@@ -715,6 +721,7 @@ onBeforeUnmount(() => {
     place-items: center;
     width: 15em;
     max-width: 100%;
+    pointer-events: none;
     // 用 padding-block 撑开 border-box 上下余量，再以负 margin 抵消占位，
     // 这样 mask-image（按 border-box 裁切）就不会把胶囊与放大的 Logo 上下切掉。
     padding-block: 0.9em;
@@ -904,6 +911,8 @@ onBeforeUnmount(() => {
     }
   }
   .subtitle {
+    position: relative;
+    z-index: 1;
     width: 80%;
     margin-top: 0.9rem;
     font-size: 1.25rem;
