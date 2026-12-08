@@ -4,42 +4,63 @@ import { throttle } from "lodash-es";
 
 /**
  * 计算滚动高度和滚动百分比
+ * @param {number} [scrollY] - Lenis 传入的当前滚动位置
  */
 export const calculateScroll = throttle(
-  () => {
+  (scrollY) => {
     try {
       if (typeof window === "undefined" || typeof document === "undefined") return false;
       const store = mainStore();
-      const scrollY = window.scrollY || window.pageYOffset;
+      const currentScrollY =
+        typeof scrollY === "number" && Number.isFinite(scrollY)
+          ? scrollY
+          : window.scrollY || window.pageYOffset || 0;
+      const safeScrollY = Math.max(0, currentScrollY);
       const totalHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const scrollPercentage = ((scrollY / totalHeight) * 100).toFixed(0);
-      // 判断滚动方向
-      const scrollDirection = scrollY > store.scrollData.height ? "down" : "up";
+      const nextHeight = Number(safeScrollY.toFixed(0));
+      const rawPercentage = totalHeight > 0 ? (safeScrollY / totalHeight) * 100 : 0;
+      const nextPercentage = Math.min(Math.max(Number(rawPercentage.toFixed(0)), 0), 100);
+      const prev = store.scrollData;
+      const nextDirection =
+        nextHeight > prev.height
+          ? "down"
+          : nextHeight < prev.height
+            ? "up"
+            : prev.direction;
+      if (
+        prev.height === nextHeight &&
+        prev.percentage === nextPercentage &&
+        prev.direction === nextDirection
+      ) {
+        return;
+      }
       // 储存计算结果
       store.scrollData = {
-        height: Number(scrollY.toFixed(0)),
-        percentage: Number(scrollPercentage),
-        direction: scrollDirection,
+        height: nextHeight,
+        percentage: nextPercentage,
+        direction: nextDirection,
       };
     } catch (error) {
       console.error("计算滚动时出现错误：", error);
     }
   },
-  300,
-  true,
+  50,
+  { leading: true, trailing: true },
 );
 
 /**
  * 平滑滚动至目标高度或元素
- * @param {number|HTMLElement} target - 目标高度或元素
+ * @param {number|HTMLElement|string} target - 目标高度、元素或选择器
+ * @param {object} [options] - Lenis 滚动参数
  */
-export const smoothScrolling = (target = 0) => {
+export const smoothScrolling = (target = 0, options = {}) => {
   try {
-    if (typeof target === "number") return scrollTo(target);
+    const safeOptions = options && typeof options === "object" ? options : {};
+    if (typeof target === "number") return scrollTo(target, safeOptions);
     if (target instanceof HTMLElement || (typeof target === "string" && target.startsWith("#"))) {
-      return scrollTo(target, { offset: -80 });
+      return scrollTo(target, { offset: -80, ...safeOptions });
     }
-    return scrollTo(0);
+    return scrollTo(0, safeOptions);
   } catch (error) {
     console.error("平滑滚动出错：", error);
     return false;

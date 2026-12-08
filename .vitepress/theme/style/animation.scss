@@ -113,10 +113,10 @@
 @keyframes moveDown {
   0%,
   100% {
-    bottom: 30px;
+    transform: translate3d(0, 0, 0) rotate(180deg);
   }
   50% {
-    bottom: 60px;
+    transform: translate3d(0, 12px, 0) rotate(180deg);
   }
 }
 

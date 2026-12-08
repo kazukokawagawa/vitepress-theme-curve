@@ -1,8 +1,13 @@
 <template>
-  <div v-if="type === 'text'" ref="bannerRoot" :class="['banner', bannerType]" id="main-banner">
+  <div
+    v-if="type === 'text'"
+    ref="bannerRoot"
+    :class="['banner', bannerType, { 'is-revisit': isRevisit }]"
+    id="main-banner"
+  >
     <!-- 滚动联动层：只承载随滚动的位移/缩放/淡出（--scroll-p），
          与 .banner / .subtitle 自身的入场动画分开，避免 forwards 填充覆盖 transform -->
-    <div class="banner-inner" ref="bannerInner">
+    <div class="banner-inner">
     <h1 class="title-lockup" :aria-label="`${titleEn} ${cnText}`">
       <span class="title-stage">
         <span class="title-py" ref="titlePy" aria-hidden="true">
@@ -51,13 +56,14 @@
           </span>
         </span>
         <span class="title-cn" aria-hidden="true">
-          <span class="cn-slide">
+          <span class="cn-slide" @animationend="onCnSlideEnd">
             <span class="cn-prefix">
               <span
                 v-for="(char, index) in prefixChars"
                 :key="`prefix-${index}`"
                 class="cn-char prefix-char"
                 :style="{ '--i': String(prefixChars.length - 1 - index) }"
+                @animationend="index === 0 && onPrefixEnd($event)"
                 >{{ char }}</span
               >
             </span>
@@ -74,7 +80,7 @@
         </span>
       </span>
     </h1>
-    <div class="subtitle">
+    <div class="subtitle" aria-live="polite" aria-atomic="true">
       <Transition name="fade" mode="out-in">
         <span :key="displayText" class="text" @click="toggleHitokoto">
           {{ displayText }}
@@ -83,7 +89,15 @@
     </div>
     </div>
     <Transition name="fade" mode="out-in">
-      <i v-if="height === 'full'" class="iconfont icon-up" @click="scrollToHome" />
+      <button
+        v-if="height === 'full'"
+        type="button"
+        class="scroll-down-btn"
+        aria-label="向下滚动查看文章列表"
+        @click="scrollToHome"
+      >
+        <i class="iconfont icon-up" aria-hidden="true" />
+      </button>
     </Transition>
   </div>
   <div
@@ -114,11 +128,15 @@
   </div>
 </template>
 
+<script>
+// 仅在当前页面生命周期内的 SPA 路由切换间记忆，F5 刷新后模块重载会重新播放完整开屏动画
+let hasPlayedIntroInSpa = false;
+</script>
+
 <script setup>
-import { mainStore } from '@/store';
-import { getHitokoto } from '@/api';
-import { smoothScrolling } from '@/utils/helper';
-import { onLenisScroll } from '@/utils/lenis.mjs';
+import { mainStore } from "@/store";
+import { getHitokoto } from "@/api";
+import { onLenisScroll, scrollTo } from "@/utils/lenis.mjs";
 
 const store = mainStore();
 const { theme } = useData();
@@ -189,17 +207,75 @@ function measureMorph() {
   return true;
 }
 
-// 标题动画在 10.08s 结束（平移 8.95s 开始、0.6s 完成；前缀 9.52s 起逐字落，最后一字 10.08s 落定），
-// 取 10.2s 定稿；随机文案在动画结束后再等 3s 才开始。
-const TITLE_ANIMATION_MS = 10200;
+// 标题动画在 7.12s 结束（平移 6.20s 开始、0.50s 完成；前缀 6.65s 起逐字落，最后一字 7.12s 落定），
+// 取 7.4s 兜底定稿；随机文案在动画结束后再等 3s 才开始。
+const TITLE_ANIMATION_MS = 7400;
 // 手机端走简化版（见样式里的 768px 断点）：没有英文行与胶囊，只有一段 0.7s 的整体入场，
-// 定稿时间同步缩短，否则一言要等到 13s 才出现，首屏会一直钉在静态标语上。
+// 定稿时间同步缩短，否则一言要等到 10s+ 才出现，首屏会一直钉在静态标语上。
 const MOBILE_QUERY = "(max-width: 768px)";
 const MOBILE_TITLE_ANIMATION_MS = 800;
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+const REVISIT_TITLE_ANIMATION_MS = 700;
+const LEGACY_INTRO_SEEN_KEY = "curve_banner_intro_seen";
+
 const titleAnimationDone = ref(false);
+const isRevisit = ref(false);
 let titleAnimMs = TITLE_ANIMATION_MS;
 let titleStartedAt = 0;
 let titleDoneTimer = null;
+let mobileMediaQuery = null;
+let reducedMotionMediaQuery = null;
+let prefersReducedMotion = false;
+
+function readIntroSeen() {
+  return hasPlayedIntroInSpa;
+}
+
+function markIntroSeen() {
+  hasPlayedIntroInSpa = true;
+}
+
+function clearLegacyIntroSeenStorage() {
+  try {
+    if (typeof window !== "undefined" && typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(LEGACY_INTRO_SEEN_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getEffectiveTitleAnimMs() {
+  if (prefersReducedMotion) return 0;
+  if (isRevisit.value) return REVISIT_TITLE_ANIMATION_MS;
+  return isMobileViewport ? MOBILE_TITLE_ANIMATION_MS : TITLE_ANIMATION_MS;
+}
+
+function completeTitleAnimation() {
+  if (titleAnimationDone.value) return;
+  titleAnimationDone.value = true;
+  if (titleDoneTimer) {
+    clearTimeout(titleDoneTimer);
+    titleDoneTimer = null;
+  }
+  markIntroSeen();
+}
+
+function onPrefixEnd(event) {
+  if (event.target !== event.currentTarget) return;
+  const animName = event.animationName || "";
+  if (animName === "prefix-char-in" || animName.startsWith("prefix-char-in-")) {
+    completeTitleAnimation();
+  }
+}
+
+function onCnSlideEnd(event) {
+  if (event.target !== event.currentTarget) return;
+  const animName = event.animationName || "";
+  if (animName === "title-cn-in" || animName.startsWith("title-cn-in-")) {
+    completeTitleAnimation();
+  }
+}
 
 // 标题真正参与布局后才启动时间线：display:none 期间 CSS 动画不会推进，
 // 但 JS 的计时器会 —— 以挂载时间起算的话，一言会比画面早 0.3~0.8s 出现。
@@ -209,10 +285,44 @@ function startTimeline() {
   titleStartedAt = Date.now();
   // 动画期间只缓存一句，不切换下方文案
   fetchHitokoto();
-  titleDoneTimer = setTimeout(() => {
-    titleAnimationDone.value = true;
-  }, titleAnimMs);
+  if (prefersReducedMotion || titleAnimMs <= 0) {
+    completeTitleAnimation();
+  } else {
+    titleDoneTimer = setTimeout(completeTitleAnimation, titleAnimMs);
+  }
   startHitokotoCycle();
+}
+
+function handleMobileMediaChange(event) {
+  const wasMobile = isMobileViewport;
+  isMobileViewport = event.matches;
+  titleAnimMs = getEffectiveTitleAnimMs();
+  if (wasMobile && !isMobileViewport && !isRevisit.value) {
+    requestAnimationFrame(() => measureMorph());
+  }
+  if (timelineStarted && !titleAnimationDone.value && !prefersReducedMotion) {
+    if (titleDoneTimer) {
+      clearTimeout(titleDoneTimer);
+      titleDoneTimer = null;
+    }
+    const remaining = Math.max(titleAnimMs - (Date.now() - titleStartedAt), 0);
+    if (remaining === 0) {
+      completeTitleAnimation();
+    } else {
+      titleDoneTimer = setTimeout(completeTitleAnimation, remaining);
+    }
+    if (!disableAuto.value && !document.hidden) {
+      startHitokotoCycle();
+    }
+  }
+}
+
+function handleReducedMotionChange(event) {
+  prefersReducedMotion = event.matches;
+  titleAnimMs = getEffectiveTitleAnimMs();
+  if (prefersReducedMotion) {
+    completeTitleAnimation();
+  }
 }
 
 // 布局一旦就绪（首次可见 / 窗口尺寸变化 / 字号设置变化）就补测一次尺寸。
@@ -221,7 +331,7 @@ function startTimeline() {
 function handleLayout() {
   if (!bannerRoot.value) return;
   if (bannerRoot.value.getBoundingClientRect().width <= 0) return;
-  if (!isMobileViewport) measureMorph();
+  if (!isMobileViewport && !isRevisit.value) measureMorph();
   startTimeline();
 }
 
@@ -240,7 +350,7 @@ function observeLayout() {
     requestAnimationFrame(retry);
   }
   // 字体就绪后字形宽度会变，再测一次（measureMorph 自己会判断能不能测）
-  if (!isMobileViewport && document.fonts?.ready) {
+  if (!isMobileViewport && !isRevisit.value && document.fonts?.ready) {
     document.fonts.ready.then(() => requestAnimationFrame(() => measureMorph()));
   }
 }
@@ -431,45 +541,88 @@ function handleVisibilityChange() {
 
 // 滚动至首页
 function scrollToHome() {
-  const bannerDom = document.getElementById('main-banner');
+  const scrollOptions = {
+    duration: 1.15,
+    easing: (t) => 1 - Math.pow(2, -10 * t),
+  };
+  if (document.querySelector(".home-content")) {
+    scrollTo(".home-content", {
+      offset: -76,
+      ...scrollOptions,
+    });
+    return;
+  }
+  const bannerDom = bannerRoot.value || document.getElementById("main-banner");
   if (!bannerDom) return;
-  smoothScrolling(bannerDom.offsetHeight);
+  scrollTo(Math.max(bannerDom.offsetHeight - 60, 0), scrollOptions);
 }
 
 // 滚动联动：把首屏滚动进度 0~1 写入 --scroll-p，由 CSS 只驱动 transform / opacity。
 // 离开首屏后进度钳在 1，变化小于阈值不写，避免每帧无效的样式写入。
-const bannerInner = ref(null);
 let offBannerScroll = null;
 let lastScrollP = -1;
 function updateScrollProgress(scroll) {
-  const el = bannerInner.value;
   const root = bannerRoot.value;
-  if (!el || !root) return;
+  if (!root) return;
+  const safeScroll = typeof scroll === "number" && Number.isFinite(scroll) ? scroll : 0;
   const range = (root.offsetHeight || 300) * 0.8;
-  const p = Math.min(Math.max(scroll / range, 0), 1);
+  const p = Math.min(Math.max(safeScroll / range, 0), 1);
   if (Math.abs(p - lastScrollP) < 0.002 && p !== 0 && p !== 1) return;
   if (p === lastScrollP) return;
   lastScrollP = p;
-  el.style.setProperty('--scroll-p', p.toFixed(3));
+  root.style.setProperty("--scroll-p", p.toFixed(3));
+}
+
+function handleBannerScroll(scroll) {
+  updateScrollProgress(scroll);
+  if (timelineStarted && !titleAnimationDone.value && scroll > 80) {
+    completeTitleAnimation();
+  }
 }
 
 // 同步外部 store 的 bannerType
 const bannerType = ref(store.bannerType);
-watch(() => store.bannerType, val => (bannerType.value = val));
+watch(() => store.bannerType, (val) => (bannerType.value = val));
 
 onMounted(() => {
-  if (props.type !== 'text') return;
-  // 手机端没有英文/胶囊这一段，胶囊的实测宽度也就不需要了
-  isMobileViewport = window.matchMedia(MOBILE_QUERY).matches;
-  titleAnimMs = isMobileViewport ? MOBILE_TITLE_ANIMATION_MS : TITLE_ANIMATION_MS;
-  document.addEventListener('visibilitychange', handleVisibilityChange);
-  // 实测 Log / Note 词宽并启动时间线，但都要等标题真正可见（见 observeLayout）
+  if (props.type !== "text") return;
+  // 清理此前残留的 sessionStorage 标记，并改为读取当前 SPA 会话内存状态
+  clearLegacyIntroSeenStorage();
+  isRevisit.value = readIntroSeen();
+
+  // 2. 手机端没有英文/胶囊这一段，同步监听 768px 断点与 prefers-reduced-motion
+  mobileMediaQuery = window.matchMedia(MOBILE_QUERY);
+  isMobileViewport = mobileMediaQuery.matches;
+  if (mobileMediaQuery.addEventListener) {
+    mobileMediaQuery.addEventListener("change", handleMobileMediaChange);
+  } else if (mobileMediaQuery.addListener) {
+    mobileMediaQuery.addListener(handleMobileMediaChange);
+  }
+
+  reducedMotionMediaQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+  prefersReducedMotion = reducedMotionMediaQuery.matches;
+  if (reducedMotionMediaQuery.addEventListener) {
+    reducedMotionMediaQuery.addEventListener("change", handleReducedMotionChange);
+  } else if (reducedMotionMediaQuery.addListener) {
+    reducedMotionMediaQuery.addListener(handleReducedMotionChange);
+  }
+
+  titleAnimMs = getEffectiveTitleAnimMs();
+
+  // 3. 若开启减少动态效果，0ms 立即定稿
+  if (prefersReducedMotion) {
+    completeTitleAnimation();
+  }
+
+  // 4. 页面可见性监听与布局观测（实测 Log / Note 词宽并启动时间线）
+  document.addEventListener("visibilitychange", handleVisibilityChange);
   observeLayout();
-  // 滚动联动：首屏时子组件先于 App.vue 挂载，Lenis 尚未创建，会走原生 scroll 回退；
+
+  // 5. 滚动联动：首屏时子组件先于 App.vue 挂载，Lenis 尚未创建，会走原生 scroll 回退；
   // Lenis 每帧都在驱动真实的 window 滚动，原生事件同样逐帧触发，效果一致。
   // SPA 返回首页时 Lenis 已存在，则直接订阅 lenis.on('scroll')。
-  offBannerScroll = onLenisScroll(({ scroll }) => updateScrollProgress(scroll));
-  updateScrollProgress(window.scrollY);
+  offBannerScroll = onLenisScroll(({ scroll }) => handleBannerScroll(scroll));
+  handleBannerScroll(window.scrollY);
 });
 
 onBeforeUnmount(() => {
@@ -482,13 +635,31 @@ onBeforeUnmount(() => {
     clearTimeout(titleDoneTimer);
     titleDoneTimer = null;
   }
-  document.removeEventListener('visibilitychange', handleVisibilityChange);
+  if (mobileMediaQuery) {
+    if (mobileMediaQuery.removeEventListener) {
+      mobileMediaQuery.removeEventListener("change", handleMobileMediaChange);
+    } else if (mobileMediaQuery.removeListener) {
+      mobileMediaQuery.removeListener(handleMobileMediaChange);
+    }
+    mobileMediaQuery = null;
+  }
+  if (reducedMotionMediaQuery) {
+    if (reducedMotionMediaQuery.removeEventListener) {
+      reducedMotionMediaQuery.removeEventListener("change", handleReducedMotionChange);
+    } else if (reducedMotionMediaQuery.removeListener) {
+      reducedMotionMediaQuery.removeListener(handleReducedMotionChange);
+    }
+    reducedMotionMediaQuery = null;
+  }
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 </script>
 
 <style lang="scss" scoped>
 /* 样式保持不变 */
 .banner {
+  position: relative;
+  --scroll-p: 0;
   height: 300px;
   display: flex;
   flex-direction: column;
@@ -507,7 +678,6 @@ onBeforeUnmount(() => {
     }
   }
   .banner-inner {
-    --scroll-p: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -523,7 +693,7 @@ onBeforeUnmount(() => {
     }
   }
   .title-lockup {
-    --title-timeline: 9.4s;
+    --title-timeline: 6.0s;
     --py-size: min(3.7rem, 7.8vw);
     --cn-size: min(2.9rem, 6.6vw);
     // Logo 阶段品牌的放大倍数，过大会被舞台裁掉
@@ -545,9 +715,13 @@ onBeforeUnmount(() => {
     place-items: center;
     width: 15em;
     max-width: 100%;
-    // 只用 clip-path 做左右裁切（拼音滑出用），上下留足余量容纳放大的 Logo；
-    // 不要再加 overflow: hidden —— 它会按盒子边缘硬裁，负 inset 的余量会失效。
-    clip-path: inset(-0.9em 0);
+    // 用 padding-block 撑开 border-box 上下余量，再以负 margin 抵消占位，
+    // 这样 mask-image（按 border-box 裁切）就不会把胶囊与放大的 Logo 上下切掉。
+    padding-block: 0.9em;
+    margin-block: -0.9em;
+    clip-path: inset(0);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
     font-size: var(--cn-size);
   }
   .title-py {
@@ -575,8 +749,8 @@ onBeforeUnmount(() => {
       display: inline-block;
       line-height: 1;
       white-space: pre;
-      animation: py-char-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
-      animation-delay: calc(var(--i) * 0.04s);
+      animation: py-char-in 0.68s cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation-delay: calc(var(--i) * 0.03s);
 
       // o 的占位永远保持 0.58em：胶囊在图标期就直接盖住 o+g，
       // 整行从第一帧起就是 Note 的版式，book 一步都不挪
@@ -606,15 +780,15 @@ onBeforeUnmount(() => {
     // L 在胶囊完全遮盖后悄悄隐去（o 字形由 glyph-hide 负责，胶囊必须存活）
     .log-fade {
       animation:
-        py-char-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 0.04s) both,
-        log-fade 0.15s linear 5.0s both;
+        py-char-in 0.68s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 0.03s) both,
+        log-fade 0.15s ease-out 4.00s both;
     }
 
     // g 从图标期就被胶囊罩住（下伸部会露到胶囊外），所以让它随胶囊显形一起淡掉
     .g-fade {
       animation:
-        py-char-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 0.04s) both,
-        log-fade 0.16s linear 1.14s both;
+        py-char-in 0.68s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 0.03s) both,
+        log-fade 0.14s ease-out 1.00s both;
     }
 
     // Note 在遮盖下全程隐形，等胶囊开始淡出时才一起浮现（交叉溶解，替换过程完全不露馅）
@@ -625,7 +799,7 @@ onBeforeUnmount(() => {
       left: 0;
       white-space: pre;
       opacity: 0;
-      animation: note-in 0.3s linear 5.22s both;
+      animation: note-in 0.30s cubic-bezier(0.16, 1, 0.3, 1) 4.10s both;
     }
 
     .o-glyph {
@@ -655,7 +829,7 @@ onBeforeUnmount(() => {
       transform: translateY(-50%) scaleY(0.55);
       animation:
         capsule-in var(--title-timeline) cubic-bezier(0.16, 1, 0.3, 1) both,
-        capsule-hue 4.4s ease-in-out 1.3s both;
+        capsule-hue 3.2s ease-in-out 1.15s both;
       will-change: opacity, transform, filter;
 
       .o-icon {
@@ -669,8 +843,8 @@ onBeforeUnmount(() => {
         color: #fff;
         opacity: 0;
         transform: scale(0.4) rotate(-12deg);
-        animation: icon-pop 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-        animation-delay: calc(1.32s + var(--i) * 0.64s);
+        animation: icon-pop 0.50s cubic-bezier(0.16, 1, 0.3, 1) both;
+        animation-delay: calc(1.15s + var(--i) * 0.50s);
       }
     }
   }
@@ -691,7 +865,7 @@ onBeforeUnmount(() => {
       display: flex;
       flex: none;
       align-items: baseline;
-      animation: slide-in 0.6s cubic-bezier(0.65, 0, 0.35, 1) 8.95s both;
+      animation: slide-in 0.50s cubic-bezier(0.65, 0, 0.35, 1) 6.20s both;
       will-change: transform;
     }
 
@@ -707,7 +881,7 @@ onBeforeUnmount(() => {
       display: flex;
       flex: none;
       transform-origin: center;
-      animation: brand-scale 0.6s cubic-bezier(0.65, 0, 0.35, 1) 8.95s both;
+      animation: brand-scale 0.50s cubic-bezier(0.65, 0, 0.35, 1) 6.20s both;
       will-change: transform;
     }
 
@@ -718,15 +892,15 @@ onBeforeUnmount(() => {
 
     .prefix-char {
       flex: none;
-      animation: prefix-char-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation: prefix-char-in 0.23s cubic-bezier(0.16, 1, 0.3, 1) both;
       // 从右往左逐字落下：等品牌滑开、缩回正文尺寸后才开始，字追着它的轨迹落，中段不会挤压
-      animation-delay: calc(9.52s + var(--i) * 0.05s);
+      animation-delay: calc(6.65s + var(--i) * 0.04s);
     }
 
     .brand-char {
       flex: none;
-      animation: brand-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
-      animation-delay: calc(7.85s + var(--i) * 0.04s);
+      animation: brand-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation-delay: calc(5.55s + var(--i) * 0.03s);
     }
   }
   .subtitle {
@@ -735,28 +909,50 @@ onBeforeUnmount(() => {
     font-size: 1.25rem;
     opacity: 0.8;
     animation: fade-up-opacity 0.6s 0.1s backwards;
-  .text {
-    text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 2; // WebKit 引擎兼容性
-    -webkit-box-orient: vertical; // WebKit 引擎兼容性
+    .text {
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2; // WebKit 引擎兼容性
+      -webkit-box-orient: vertical; // WebKit 引擎兼容性
 
-    line-clamp: 2; // 标准的 line-clamp 属性，提高兼容性
+      line-clamp: 2; // 标准的 line-clamp 属性，提高兼容性
+    }
   }
-}
-  .icon-up {
-    font-size: 20px;
+  .scroll-down-btn {
     position: absolute;
-    bottom: 60px;
-    left: calc(50% - 10px);
-    transform: rotate(180deg);
-    animation: moveDown 2s ease-in-out infinite;
+    bottom: 48px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
     cursor: pointer;
+    &:not(.fade-enter-from):not(.fade-leave-to) {
+      opacity: clamp(0, calc(1 - var(--scroll-p, 0) / 0.35), 1);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--main-color);
+      outline-offset: 2px;
+    }
+    .icon-up {
+      display: inline-block;
+      font-size: 20px;
+      line-height: 1;
+      transform: translate3d(0, 0, 0) rotate(180deg);
+      animation: moveDown 2s ease-in-out infinite;
+    }
   }
   // 手机端单独一套：
-  // 十秒的编排（英文 → 胶囊 → Logo → 逐字落下）在 390px 宽度里英文只有 30px、
+  // 完整编排（英文 → 胶囊 → Logo → 逐字落下）在 390px 宽度里英文只有 30px、
   // 中文 26px，字号层级被压平，Logo 的 1.3 倍放大和 3.5em 平移也几乎没有余量，
   // 看上去就是一团在动。这里直接去掉英文行与胶囊，只留中文欢迎语 + 一次 0.7s 的整体入场；
   // 字号改用 min() 跟视口联动，320~768 之间连续缩放，不再靠 2.4/1.6/1.45rem 跳档。
@@ -793,6 +989,28 @@ onBeforeUnmount(() => {
       font-size: 1.125rem;
       .text {
         text-align: center;
+      }
+    }
+  }
+  // 同会话 SPA 回访首页：跳过完整英文/胶囊编排，仅以 0.6s 淡入中文欢迎语
+  &.is-revisit {
+    .title-py {
+      display: none;
+    }
+    .title-cn {
+      .cn-slide {
+        transform: none;
+        animation: title-cn-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+        will-change: auto;
+      }
+      .cn-brand {
+        transform: none;
+        animation: none;
+        will-change: auto;
+      }
+      .prefix-char,
+      .brand-char {
+        animation: none;
       }
     }
   }
@@ -867,15 +1085,16 @@ onBeforeUnmount(() => {
 }
 
 /*
- * 首页标题动画时间线（--title-timeline: 9.4s）：
- * 0.00-1.26s 「Chiyu's Logbook」逐字浮入（整行从第一帧就按 Note 宽度占位）
- * 1.15-1.30s  胶囊按 Note 的脚印显形，一次性把整个 Log 收进去（尺寸此后不再改变）
- * 1.30-5.12s  胶囊内轮播 6 个图标；胶囊、book、整行位置全程不动
- * 5.20-5.50s  胶囊原地淡出，Note 同拍浮现（交叉溶解），没有静止遮盖期
- * 7.30-7.75s  整行英文向左滑出画面
- * 7.85-8.39s  「池鱼小栈」以 Logo 形态（1.3 倍）落到画面中心
- * 8.95-9.55s  整组 PPT 式平滑平移：品牌同步从 Logo 尺寸缩到正文尺寸
- * 9.52-10.08s 「你好，欢迎来到」等品牌落定后，从右往左逐字落下
+ * 首页标题动画时间线（--title-timeline: 6.0s，总长 7.12s）：
+ * 0.00-1.10s 「Chiyu's Logbook」逐字浮入（整行从第一帧就按 Note 宽度占位）
+ * 1.00-1.15s  胶囊按 Note 的脚印显形，一次性把整个 Log 收进去（尺寸此后不再改变）
+ * 1.15-4.15s  胶囊内轮播 6 个图标；胶囊、book、整行位置全程不动
+ * 4.10-4.40s  胶囊原地淡出，Note 同拍浮现（交叉溶解），没有静止遮盖期
+ * 4.40-5.10s  Note 停留 0.70s
+ * 5.10-5.55s  整行英文向左滑出画面
+ * 5.55-6.00s 「池鱼小栈」以 Logo 形态（1.3 倍）落到画面中心
+ * 6.20-6.70s  整组 PPT 式平滑平移：品牌同步从 Logo 尺寸缩到正文尺寸
+ * 6.65-7.12s 「你好，欢迎来到」等品牌落定后，从右往左逐字落下
  * 最终状态即基础样式：无 JS / prefers-reduced-motion 时直接呈现欢迎语。
  */
 @keyframes py-char-in {
@@ -893,10 +1112,10 @@ onBeforeUnmount(() => {
 
 @keyframes py-exit {
   0%,
-  77.7% {
+  85% {
     transform: translateX(0);
   }
-  82.4%,
+  92.5%,
   100% {
     transform: translateX(-180%);
   }
@@ -905,16 +1124,16 @@ onBeforeUnmount(() => {
 /* 胶囊显现/消退：图标期出现，遮盖与替换期间保持不动，最后在原地淡出 */
 @keyframes capsule-in {
   0%,
-  11.7% {
+  16.67% {
     opacity: 0;
     transform: translateY(-50%) scaleY(0.55);
   }
-  13.8%,
-  55.3% {
+  19.17%,
+  68.33% {
     opacity: 1;
     transform: translateY(-50%) scaleY(1);
   }
-  58.5%,
+  73.33%,
   100% {
     opacity: 0;
     transform: translateY(-50%) scaleY(1);
@@ -924,10 +1143,10 @@ onBeforeUnmount(() => {
 /* o 字形：胶囊出现后隐藏，不再还原；最后由 Note 自己的 o 接替 */
 @keyframes glyph-hide {
   0%,
-  12% {
+  17% {
     opacity: 1;
   }
-  14%,
+  19.5%,
   100% {
     opacity: 0;
   }
@@ -947,9 +1166,11 @@ onBeforeUnmount(() => {
 @keyframes note-in {
   0% {
     opacity: 0;
+    transform: scale(0.96);
   }
   100% {
     opacity: 1;
+    transform: scale(1);
   }
 }
 
@@ -1045,22 +1266,42 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .title-py,
-  .title-py .py-char,
-  .title-py .o-morph,
-  .title-py .o-glyph,
-  .title-py .o-capsule,
-  .title-py .o-icon,
-  .py-morph,
-  .morph-log,
-  .morph-note,
-  .cn-slide,
-  .cn-brand,
-  .prefix-char,
-  .brand-char,
-  // 手机端的整体入场同样要能关掉（选择器比断点里的规则更具体）
+  .banner,
+  .banner.full {
+    opacity: 1;
+    animation: none;
+  }
+  .banner .subtitle,
+  .banner.full .subtitle {
+    opacity: 0.8;
+    animation: none;
+  }
+  .banner .scroll-down-btn .icon-up {
+    animation: none;
+  }
+  .banner .title-py {
+    display: none;
+    animation: none;
+  }
+  .banner .title-py .py-char,
+  .banner .title-py .o-morph,
+  .banner .title-py .o-glyph,
+  .banner .title-py .o-capsule,
+  .banner .title-py .o-capsule .o-icon,
+  .banner .title-py .py-morph,
+  .banner .title-py .morph-log,
+  .banner .title-py .log-fade,
+  .banner .title-py .g-fade,
+  .banner .title-py .morph-note,
+  .banner .title-cn .cn-slide,
+  .banner .title-cn .cn-brand,
+  .banner .title-cn .prefix-char,
+  .banner .title-cn .brand-char,
+  // 手机端与 SPA 回访的整体入场同样要能关掉（选择器比断点与 .is-revisit 里的规则更具体）
   .banner .title-lockup .title-cn .cn-slide,
-  .banner .title-lockup .title-cn .cn-brand {
+  .banner .title-lockup .title-cn .cn-brand,
+  .banner.is-revisit .title-lockup .title-cn .cn-slide,
+  .banner.is-revisit .title-lockup .title-cn .cn-brand {
     animation: none;
   }
 }

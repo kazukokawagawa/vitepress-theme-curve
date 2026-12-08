@@ -31,7 +31,7 @@
 
 <script setup>
 import { mainStore } from "@/store";
-import { smoothScrolling } from "@/utils/helper";
+import { scrollTo } from "@/utils/lenis.mjs";
 import { useDesktopAside } from "@/utils/useDesktopAside.mjs";
 import { usePostData } from "@/utils/usePostData.mjs";
 
@@ -152,8 +152,8 @@ const restoreScrollY = (val) => {
   const scrollY = store.lastScrollY;
   nextTick().then(() => {
     console.log("滚动位置：", scrollY);
-    // 平滑滚动
-    smoothScrolling(scrollY);
+    // 瞬时落位恢复滚动位置
+    scrollTo(scrollY, { immediate: true });
     // 清除滚动位置
     store.lastScrollY = 0;
   });

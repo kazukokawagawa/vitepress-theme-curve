@@ -44,7 +44,7 @@
 import { storeToRefs } from "pinia";
 import { mainStore, initializeCursor } from "@/store";
 import { calculateScroll, specialDayGray } from "@/utils/helper";
-import { destroyLenis, initLenis } from "@/utils/lenis.mjs";
+import { destroyLenis, initLenis, onLenisScroll } from "@/utils/lenis.mjs";
 import { ensureGlobalFontsLoaded } from "@/utils/fontLoader.mjs";
 import { usePostData } from "@/utils/usePostData.mjs";
 
@@ -56,6 +56,7 @@ const { footerIsShow, themeValue, themeType, backgroundType, fontFamily, fontSiz
   storeToRefs(store);
 const { loadPostData } = usePostData();
 let fontSwitchTaskId = 0;
+let offLenisScroll = null;
 
 //2025.06.12更新：在 Next.js 的服务端渲染过程中，应用会在服务器端先进行渲染
   //而在服务器端的 JavaScript 环境中，并没有浏览器提供的 window 对象。
@@ -165,7 +166,8 @@ onMounted(async () => {
     // 更改系统主题和字体
     changeSiteThemeType();
     changeSiteFont();
-    window.addEventListener("scroll", calculateScroll);
+    offLenisScroll = onLenisScroll(({ scroll }) => calculateScroll(scroll));
+    calculateScroll(window.scrollY);
     window.addEventListener("contextmenu", openRightMenu);
     window.addEventListener("copy", copyTip);
     const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -181,8 +183,10 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  offLenisScroll?.();
+  offLenisScroll = null;
+  calculateScroll.cancel?.();
   destroyLenis();
-  window.removeEventListener("scroll", calculateScroll);
   window.removeEventListener("contextmenu", openRightMenu);
 });
 </script>
