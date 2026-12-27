@@ -9,8 +9,9 @@
       />
       <Toc v-if="theme.aside.toc.enable && showToc" class="weidgets" />
       <Weather
-        v-if="theme.aside.weather.enable"
+        v-if="theme.aside.weather.enable && showWeather"
         class="weidgets"
+        @fetch-error="onWeatherError"
       />
       <Countdown v-if="theme.aside.countDown.enable" class="weidgets" />
       <Timing v-if="theme.aside.timing.enable" class="weidgets" />
@@ -36,7 +37,13 @@ const props = defineProps({
 });
 
 // 新增：热榜组件的显示开关
+const showWeather = ref(true)
 const showHot = ref(true)
+
+function onWeatherError() {
+  // The weather API is optional; hide its widget and let the rest of the page continue.
+  showWeather.value = false
+}
 
 function onHotError(err) {
   console.error('HelloGithub 热榜获取失败：', err)

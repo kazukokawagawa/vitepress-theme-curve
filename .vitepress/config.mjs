@@ -114,7 +114,7 @@ export default withPwa(
       lineNumbers: true,
       toc: { level: [1, 2, 3] },
       image: {
-        // VitePress 2 renamed lazyLoading to lazyLoad.
+        // VitePress 2 image option.
         lazyLoad: true,
       },
       config: (md) => markdownConfig(md, themeConfig),
@@ -189,7 +189,6 @@ export default withPwa(
       resolve: {
         // 配置路径别名
         alias: {
-          // eslint-disable-next-line no-undef
           "@": path.resolve(import.meta.dirname, "./theme"),
         },
       },
@@ -255,7 +254,6 @@ export default withPwa(
         ],
         // 缓存文件
         globPatterns: ["**/*.{js,css,html,ico,png,jpg,jpeg,gif,svg,woff2,ttf}"],
-        globIgnores: ["**/vp-icons.css"],
         // 排除路径
         navigateFallbackDenylist: [/^\/sitemap.xml$/, /^\/rss.xml$/, /^\/robots.txt$/, /^\/redirect(?:\.html)?(?:\/|$)/],
       },

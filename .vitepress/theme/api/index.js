@@ -130,16 +130,19 @@ export const getStatistics = async (key) => {
  */
 
 // 获取高德地理位置信息
-export const getAdcode = async (key) => {
-  const res = await fetch(`https://restapi.amap.com/v3/ip?key=${key}`);
+export const getAdcode = async (key, signal) => {
+  const res = await fetch(`https://restapi.amap.com/v3/ip?key=${key}`, { signal });
+  if (!res.ok) throw new Error(`Weather location request failed: ${res.status}`);
   return await res.json();
 };
 
 // 获取高德地理天气信息
-export const getWeather = async (key, city) => {
+export const getWeather = async (key, city, signal) => {
   const res = await fetch(
     `https://restapi.amap.com/v3/weather/weatherInfo?key=${key}&city=${city}`,
+    { signal },
   );
+  if (!res.ok) throw new Error(`Weather request failed: ${res.status}`);
   return await res.json();
 };
 
