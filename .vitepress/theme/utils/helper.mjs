@@ -293,7 +293,7 @@ export const shuffleArray = (array) => {
   return array;
 };
 
-// 特殊纪念日置灰；个人纪念日仅弹窗，不改变全站颜色。
+// 特殊纪念日置灰；个人纪念日和节日仅弹窗，不改变全站颜色。
 export const specialDayGray = (siteDate = "2025-04-29") => {
   const specialDays = [
     { date: "4-4", name: "清明节" },
@@ -308,11 +308,26 @@ export const specialDayGray = (siteDate = "2025-04-29") => {
     { date: "3-24", name: "池鱼 HRT 纪念日" },
     { date: "9-7", name: "池鱼生日" },
   ];
+  const nationalDays = [
+    { date: "1-1", name: "元旦" },
+    { date: "5-1", name: "劳动节" },
+    { date: "10-1", name: "国庆节" },
+  ];
   // 获取当天日期
   const today = new Date();
+  const year = today.getFullYear();
   const month = today.getMonth() + 1;
   const day = today.getDate();
   const currentDate = `${month}-${day}`;
+  const matchesToday = (dateValue) => {
+    const date = String(dateValue ?? "").match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/);
+    if (!date) return false;
+    return (
+      Number(date[2]) === month &&
+      Number(date[3]) === day &&
+      (!date[1] || Number(date[1]) === year)
+    );
+  };
   // 查找纪念日
   const specialDay = specialDays.find((day) => day.date === currentDate);
   if (specialDay) {
@@ -325,13 +340,43 @@ export const specialDayGray = (siteDate = "2025-04-29") => {
     }
   }
 
-  const personalDay = personalDays.find((day) => {
-    const date = String(day.date ?? "").match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/);
-    if (!date) return false;
-    return `${Number(date[2])}-${Number(date[3])}` === currentDate;
-  });
+  const personalDay = personalDays.find((day) => matchesToday(day.date));
   if (personalDay && typeof $message !== "undefined") {
     $message.info(`今天是${personalDay.name}，祝贺一下吧！`, {
+      duration: 8000,
+      close: true,
+    });
+  }
+
+  const nationalDay = nationalDays.find((day) => matchesToday(day.date));
+  let lunarHoliday = "";
+  try {
+    const chineseCalendar = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", {
+      month: "numeric",
+      day: "numeric",
+    });
+    const getLunarDate = (date) => {
+      const parts = chineseCalendar.formatToParts(date);
+      return {
+        month: Number(parts.find((part) => part.type === "month")?.value),
+        day: Number(parts.find((part) => part.type === "day")?.value),
+      };
+    };
+    const lunarToday = getLunarDate(today);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(day + 1);
+    const lunarTomorrow = getLunarDate(tomorrow);
+    if (lunarToday.month === 1 && lunarToday.day === 1) lunarHoliday = "春节";
+    if (lunarToday.month === 1 && lunarToday.day === 15) lunarHoliday = "元宵节";
+    if (lunarToday.month === 5 && lunarToday.day === 5) lunarHoliday = "端午节";
+    if (lunarToday.month === 8 && lunarToday.day === 15) lunarHoliday = "中秋节";
+    if (lunarTomorrow.month === 1 && lunarTomorrow.day === 1) lunarHoliday = "除夕";
+  } catch (error) {
+    console.warn("无法读取农历节日：", error);
+  }
+  const holidayName = nationalDay?.name || lunarHoliday;
+  if (holidayName && typeof $message !== "undefined") {
+    $message.info(`今天是${holidayName}，节日快乐！`, {
       duration: 8000,
       close: true,
     });

@@ -161,7 +161,7 @@ onMounted(async () => {
   try {
     initLenis();
     initializeCursor();
-    // 特殊纪念日置灰，建站日/HRT 纪念日/生日仅弹窗
+    // 特殊纪念日置灰，个人纪念日和节日仅弹窗
     specialDayGray(theme.value?.since);
     // 更改系统主题和字体
     changeSiteThemeType();
