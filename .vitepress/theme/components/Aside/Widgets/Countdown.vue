@@ -17,13 +17,21 @@
     <div v-if="remainData" class="count-right">
       <div v-for="item in remainData" :key="item.name" class="count-item">
         <div class="item-name">{{ item.name }}</div>
-        <div class="item-progress">
+        <div
+          class="item-progress"
+          role="progressbar"
+          :aria-label="`${item.name}进度`"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuenow="item.percentage"
+          :aria-valuetext="`${item.percentageText}%`"
+        >
           <div
             class="progress-bar"
             :style="{ width: item.percentage + '%', opacity: item.percentage / 100 }"
           />
           <span :class="['percentage', { many: item.percentage >= 46 }]">
-            {{ item.percentage }}%
+            {{ item.percentageText }}%
           </span>
           <span :class="['remaining', { many: item.percentage >= 60 }]">
             <span class="tip">还剩</span>
@@ -36,7 +44,7 @@
     <div v-if="showInlineTenYear && tenYearInfo" class="ten-year-inline">
       <div class="ten-year-inline-heading">
         <span>十年之约</span>
-        <strong>{{ tenYearInfo.progress === null ? "—" : `${tenYearInfo.progress}%` }}</strong>
+        <strong>{{ tenYearInfo.progressText === null ? "—" : `${tenYearInfo.progressText}%` }}</strong>
       </div>
       <div
         class="ten-year-inline-progress"
@@ -44,9 +52,9 @@
         aria-label="十年之约进度"
         aria-valuemin="0"
         aria-valuemax="100"
-        :aria-valuenow="tenYearInfo.progress ?? 0"
+        :aria-valuenow="tenYearInfo.progressValue ?? 0"
       >
-        <span :style="{ width: `${tenYearInfo.progress ?? 0}%` }" />
+        <span :style="{ width: `${tenYearInfo.progressValue ?? 0}%` }" />
       </div>
       <div class="ten-year-inline-summary">
         <span>已同行 {{ tenYearInfo.elapsedDays ?? "—" }} 天</span>
@@ -64,8 +72,8 @@ import { getTenYearInfo } from "@/utils/tenYear.mjs";
 const { theme } = useData();
 
 // 倒计时数据：基于浏览器本地时钟实时计算，SSR 阶段不输出。
-// 剩余不足一天时用小时显示；今日进度按分钟更新，因此无需每秒重算。
-const { now } = useClientNow({ interval: 60 * 1000 });
+// 进度按周期边界间的实际时长计算，并每 10 秒刷新；临近结束时会显示秒/分钟/小时。
+const { now } = useClientNow({ interval: 10 * 1000 });
 const remainData = computed(() => (now.value ? getTimeRemaining(now.value) : null));
 const showInlineTenYear = computed(
   () => Boolean(theme.value.tenYear?.enable && !theme.value.tenYear?.independent),

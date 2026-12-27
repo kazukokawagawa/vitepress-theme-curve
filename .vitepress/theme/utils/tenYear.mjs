@@ -3,6 +3,14 @@ import dayjs from "dayjs";
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 const MILLISECONDS_PER_MINUTE = 60 * 1000;
 
+const formatProgressText = (progress) => {
+  if (progress <= 0) return "0.0";
+  if (progress >= 100) return "100.0";
+
+  const decimals = Math.min(10, Math.max(1, Math.ceil(-Math.log10(progress)) + 1));
+  return progress.toFixed(decimals);
+};
+
 /**
  * 从站点建站日期计算十年之约的起止日期与进度。
  * `current` 为 null 时仅返回日期，进度数据留空以避免 SSR 固化当前时间。
@@ -29,6 +37,8 @@ export const getTenYearInfo = (since, current = null) => {
     remainingText: "—",
     remainingLabel: "剩余时间",
     progress: null,
+    progressValue: null,
+    progressText: null,
     complete: false,
   };
   if (!current) return info;
@@ -45,22 +55,33 @@ export const getTenYearInfo = (since, current = null) => {
   const remainingMinutesWithinHour = remainingMinutes % 60;
   const lessThanDay = !complete && remainingMilliseconds < MILLISECONDS_PER_DAY;
   const elapsedMilliseconds = Math.min(Math.max(current.diff(start), 0), totalMilliseconds);
+  let progressValue = 100;
+  if (!complete && totalMilliseconds > 0) {
+    progressValue = Math.min((elapsedMilliseconds / totalMilliseconds) * 100, 99.9);
+  }
+
+  let remainingText;
+  let remainingLabel;
+  if (complete) {
+    remainingText = "完成";
+    remainingLabel = "十年之约";
+  } else if (lessThanDay) {
+    remainingText = `${remainingHours}小时${remainingMinutesWithinHour}分钟`;
+    remainingLabel = "剩余时间";
+  } else {
+    remainingText = `${remainingDays}天`;
+    remainingLabel = "距离约定";
+  }
 
   return {
     ...info,
     elapsedDays,
     remainingDays,
-    remainingText: complete
-      ? "完成"
-      : lessThanDay
-        ? `${remainingHours}小时${remainingMinutesWithinHour}分钟`
-        : `${remainingDays}天`,
-    remainingLabel: complete ? "十年之约" : lessThanDay ? "剩余时间" : "距离约定",
-    progress: complete
-      ? 100
-      : totalMilliseconds > 0
-        ? Math.min(Math.round((elapsedMilliseconds / totalMilliseconds) * 1000) / 10, 99.9)
-        : 100,
+    remainingText,
+    remainingLabel,
+    progress: complete ? 100 : Math.round(progressValue * 10) / 10,
+    progressValue,
+    progressText: formatProgressText(progressValue),
     complete,
   };
 };

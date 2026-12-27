@@ -12,7 +12,7 @@ const props = defineProps({
 });
 
 const { theme } = useData();
-const { now } = useClientNow({ interval: 60 * 1000 });
+const { now } = useClientNow({ interval: 10 * 1000 });
 
 const normalizeItem = (item) => ({
   icon: item?.icon || "💌",
@@ -69,7 +69,7 @@ const getMode = (item) => (item.yearly ? "days-until" : "days-gap");
   <div v-if="showTenYear && tenYearInfo" class="timing-card ten-year-card s-card">
     <div class="ten-year-heading">
       <h2>十年之约</h2>
-      <strong>{{ tenYearInfo.progress === null ? "—" : `${tenYearInfo.progress}%` }}</strong>
+      <strong>{{ tenYearInfo.progressText === null ? "—" : `${tenYearInfo.progressText}%` }}</strong>
     </div>
     <div
       class="ten-year-progress"
@@ -77,9 +77,9 @@ const getMode = (item) => (item.yearly ? "days-until" : "days-gap");
       aria-label="十年之约进度"
       aria-valuemin="0"
       aria-valuemax="100"
-      :aria-valuenow="tenYearInfo.progress ?? 0"
+      :aria-valuenow="tenYearInfo.progressValue ?? 0"
     >
-      <span :style="{ width: `${tenYearInfo.progress ?? 0}%` }" />
+      <span :style="{ width: `${tenYearInfo.progressValue ?? 0}%` }" />
     </div>
     <div class="ten-year-stats">
       <div class="ten-year-stat">
