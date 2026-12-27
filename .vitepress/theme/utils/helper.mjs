@@ -118,6 +118,82 @@ export const daysFromNow = (dateStr) => {
 };
 
 /**
+ * 将日期值解析为本地日历日期，避免 YYYY-MM-DD 被按 UTC 解释后跨时区偏移。
+ * 支持 YYYY-MM-DD、MM-DD、Date、时间戳。
+ * @param {string|number|Date} value
+ * @param {Date} [referenceDate]
+ * @returns {Date|null}
+ */
+const parseCalendarDate = (value, referenceDate = new Date()) => {
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime())) return null;
+    return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  }
+  if (typeof value === "number") {
+    const date = new Date(value);
+    return Number.isFinite(date.getTime())
+      ? new Date(date.getFullYear(), date.getMonth(), date.getDate())
+      : null;
+  }
+
+  const text = String(value ?? "").trim();
+  const fullDate = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+  const monthDay = /^(\d{1,2})-(\d{1,2})$/.exec(text);
+  let year;
+  let month;
+  let day;
+  if (fullDate) {
+    year = Number(fullDate[1]);
+    month = Number(fullDate[2]);
+    day = Number(fullDate[3]);
+  } else if (monthDay) {
+    year = referenceDate.getFullYear();
+    month = Number(monthDay[1]);
+    day = Number(monthDay[2]);
+  } else {
+    const date = new Date(text);
+    return Number.isFinite(date.getTime())
+      ? new Date(date.getFullYear(), date.getMonth(), date.getDate())
+      : null;
+  }
+
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return date;
+};
+
+/**
+ * 格式化为中文月日，不补零（例如：9月7日）。
+ * @param {string|number|Date} value
+ * @returns {string}
+ */
+export const formatMonthDay = (value) => {
+  const date = parseCalendarDate(value);
+  return date ? `${date.getMonth() + 1}月${date.getDate()}日` : "";
+};
+
+/**
+ * 计算已经完整经过的日历年数，不用天数除以 365，闰年也按周年日期判断。
+ * @param {string|number|Date} startValue 起始日期
+ * @param {string|number|Date} [currentValue] 当前日期
+ * @returns {number|null}
+ */
+export const calendarYearsSince = (startValue, currentValue = new Date()) => {
+  const current = parseCalendarDate(currentValue);
+  const start = parseCalendarDate(startValue, current || new Date());
+  if (!start || !current) return null;
+
+  let years = current.getFullYear() - start.getFullYear();
+  const anniversaryNotReached =
+    current.getMonth() < start.getMonth() ||
+    (current.getMonth() === start.getMonth() && current.getDate() < start.getDate());
+  if (anniversaryNotReached) years -= 1;
+  return Math.max(years, 0);
+};
+
+/**
  * 随机前往一篇文章
  * @param {Object} postData - 文章数据
  * @returns {number} 天数差值
