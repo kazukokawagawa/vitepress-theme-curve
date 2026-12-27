@@ -293,8 +293,8 @@ export const shuffleArray = (array) => {
   return array;
 };
 
-// 特殊纪念日置灰
-export const specialDayGray = () => {
+// 特殊纪念日置灰；个人纪念日仅弹窗，不改变全站颜色。
+export const specialDayGray = (siteDate = "2025-04-29") => {
   const specialDays = [
     { date: "4-4", name: "清明节" },
     { date: "5-12", name: "汶川大地震纪念日" },
@@ -302,6 +302,11 @@ export const specialDayGray = () => {
     { date: "9-18", name: "九·一八事变纪念日" },
     { date: "11-20", name: "跨性别追念日" },
     { date: "12-13", name: "南京大屠杀死难者国家公祭日" },
+  ];
+  const personalDays = [
+    { date: siteDate, name: "建站纪念日" },
+    { date: "3-24", name: "池鱼 HRT 纪念日" },
+    { date: "9-7", name: "池鱼生日" },
   ];
   // 获取当天日期
   const today = new Date();
@@ -318,5 +323,17 @@ export const specialDayGray = () => {
         close: true,
       });
     }
+  }
+
+  const personalDay = personalDays.find((day) => {
+    const date = String(day.date ?? "").match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/);
+    if (!date) return false;
+    return `${Number(date[2])}-${Number(date[3])}` === currentDate;
+  });
+  if (personalDay && typeof $message !== "undefined") {
+    $message.info(`今天是${personalDay.name}，祝贺一下吧！`, {
+      duration: 8000,
+      close: true,
+    });
   }
 };
