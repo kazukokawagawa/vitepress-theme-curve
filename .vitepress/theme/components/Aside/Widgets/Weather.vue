@@ -56,7 +56,7 @@ onMounted(async () => {
   let timeoutId
   const controller = new AbortController()
   try {
-    // Keep the optional widget from holding its loader forever when the API hangs.
+    // Bound the optional fetch so a stalled weather API cannot interfere with page transitions.
     timeoutId = window.setTimeout(() => controller.abort(), 10_000)
 
     // On mobile this widget is intentionally omitted; don't show a loader or placeholders.
