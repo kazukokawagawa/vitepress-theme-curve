@@ -9,9 +9,8 @@
       />
       <Toc v-if="theme.aside.toc.enable && showToc" class="weidgets" />
       <Weather
-        v-if="theme.aside.weather.enable && showWeather"
+        v-if="theme.aside.weather.enable"
         class="weidgets"
-        @fetch-error="onWeatherError"
       />
       <Countdown v-if="theme.aside.countDown.enable" class="weidgets" />
       <Timing v-if="theme.aside.timing.enable" class="weidgets" />
@@ -36,15 +35,8 @@ const props = defineProps({
   },
 });
 
-// 已有：天气组件的显示开关
-const showWeather = ref(true)
 // 新增：热榜组件的显示开关
 const showHot = ref(true)
-// 一旦收到子组件的 fetch-error 事件，就把 showWeather 置为 false
-function onWeatherError(err) {
-  console.error('天气组件获取失败：', err)
-  showWeather.value = false
-}
 
 function onHotError(err) {
   console.error('HelloGithub 热榜获取失败：', err)

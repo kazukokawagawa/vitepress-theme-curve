@@ -11,7 +11,7 @@
   "license": "MIT License",
   "license-file": "LICENSE",
   "engines": {
-    "node": ">=20",
+    "node": ">=22.14.0",
     "npm": ">=10"
   },
   "type": "module",
@@ -36,6 +36,7 @@
     "fs-extra": "^11.4.1",
     "globby": "^14.1.0",
     "gray-matter": "^4.0.3",
+    "magicast": "^0.5.5",
     "markdown-it-attrs": "^4.5.0",
     "markdown-it-container": "^4.0.0",
     "markdown-it-mathjax3": "^4.3.2",
@@ -47,11 +48,11 @@
     "unplugin-vue-components": "^0.26.0",
     "vercel": "^37.14.0",
     "vitepress": "2.0.0-alpha.21",
-    "vitepress-plugin-tabs": "^0.5.0"
+    "vitepress-plugin-tabs": "^0.9.1"
   },
   "dependencies": {
     "@types/node": "^22.20.8",
-    "@vite-pwa/vitepress": "^0.5.4",
+    "@vite-pwa/vitepress": "^2.0.7",
     "@vueuse/core": "^11.3.0",
     "algoliasearch": "^5.68.0",
     "aplayer": "^1.10.1",
@@ -62,7 +63,6 @@
     "lodash-es": "^4.18.1",
     "pinia": "^2.3.1",
     "pinia-plugin-persistedstate": "^3.2.3",
-    "vite-plugin-pwa": "^0.21.2",
     "vue": "^3.5.48",
     "vue-instantsearch": "^4.35.0",
     "vue-slider-component": "4.1.0-beta.7"

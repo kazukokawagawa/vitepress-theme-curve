@@ -43,12 +43,7 @@
 <script setup>
 import { getAdcode, getWeather } from '@/api'
 
-// 声明会在请求出错时抛出的事件
-const emit = defineEmits(['fetch-error'])
-
 const weatherData = ref(null)
-const loading     = ref(true)
-const error       = ref(false)
 
 const isMobileClient = () => {
   if (typeof navigator === 'undefined') return false
@@ -56,21 +51,20 @@ const isMobileClient = () => {
 }
 
 onMounted(async () => {
-  if (isMobileClient()) {
-    loading.value = false
-    return
-  }
+  if (isMobileClient()) return
+
+  const apiKey = import.meta.env.VITE_WEATHER_KEY
+  if (!apiKey) return
+
   try {
-    const { adcode }        = await getAdcode(import.meta.env.VITE_WEATHER_KEY)
-    const { lives }         = await getWeather(import.meta.env.VITE_WEATHER_KEY, adcode)
-    weatherData.value       = lives[0]
-  } catch (e) {
-    console.error('获取天气失败：', e)
-    error.value = true
-    // 向父组件抛出“fetch-error”事件
-    emit('fetch-error', e)
-  } finally {
-    loading.value = false
+    const location = await getAdcode(apiKey)
+    if (!location?.adcode) return
+
+    const response = await getWeather(apiKey, location.adcode)
+    weatherData.value = Array.isArray(response?.lives) ? (response.lives[0] ?? null) : null
+  } catch {
+    // Weather is an optional third-party widget; an API outage must not break the page.
+    weatherData.value = null
   }
 })
 </script>
