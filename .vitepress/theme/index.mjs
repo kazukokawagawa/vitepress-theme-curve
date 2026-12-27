@@ -33,7 +33,7 @@ const Theme = {
       if (isInitialRoute) return;
       return routeChange("before", to);
     };
-    router.onAfterRouteChanged = (to) => {
+    router.onAfterRouteChange = (to) => {
       if (isInitialRoute) {
         isInitialRoute = false;
         return;

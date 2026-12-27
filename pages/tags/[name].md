@@ -12,8 +12,9 @@ import Home from "@/views/Home.vue"
 const { params, site } = useData();
 
 onMounted(() => {
-  document.title = `标签：${params.value.name} | ${site.value.title}`;
+  const name = params.value?.name;
+  if (name) document.title = `标签：${name} | ${site.value.title}`;
 });
 </script>
 
-<Home :showHeader="false" :showTags="params.name" />
+<Home v-if="params?.name" :showHeader="false" :showTags="params?.name" />
