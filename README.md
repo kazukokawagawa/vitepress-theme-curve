@@ -59,7 +59,7 @@
 
 ## 快速开始
 
-环境要求：**Node.js ≥ 20**、**npm ≥ 10**（见 `package.json` 的 `engines`），建议使用 **pnpm**（CI 即使用 pnpm 9）。
+环境要求：**Node.js ≥ 22.14.0**、**npm ≥ 10**（见 `package.json` 的 `engines`），建议使用 **pnpm**（CI 即使用 pnpm 9）。
 
 ```bash
 # 安装依赖

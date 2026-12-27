@@ -12,8 +12,9 @@ import Home from "@/views/Home.vue"
 const { params, site } = useData();
 
 onMounted(() => {
-  document.title = `分类：${params.value.name} | ${site.value.title}`;
+  const name = params.value?.name;
+  if (name) document.title = `分类：${name} | ${site.value.title}`;
 });
 </script>
 
-<Home :showHeader="false" :showCategories="params.name" />
+<Home v-if="params?.name" :showHeader="false" :showCategories="params?.name" />

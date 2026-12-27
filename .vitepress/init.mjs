@@ -11,7 +11,7 @@ import path from "path";
 export const getThemeConfig = async () => {
   try {
     // 配置文件绝对路径
-    const configPath = path.resolve(__dirname, "../themeConfig.mjs");
+    const configPath = path.resolve(import.meta.dirname, "../themeConfig.mjs");
     if (existsSync(configPath)) {
       // 文件存在时进行动态导入
       const userConfig = await import("../themeConfig.mjs");

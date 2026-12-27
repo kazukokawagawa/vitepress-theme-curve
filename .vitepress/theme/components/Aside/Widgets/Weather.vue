@@ -1,6 +1,6 @@
 <!-- 侧边栏 - 天气数据 -->
 <template>
-  <div class="weather-data s-card">
+  <div v-if="weatherData" class="weather-data s-card">
     <div class="title">
       <i class="iconfont icon-chart"></i>
       <span class="title-name">天气数据</span>
@@ -43,12 +43,9 @@
 <script setup>
 import { getAdcode, getWeather } from '@/api'
 
-// 声明会在请求出错时抛出的事件
 const emit = defineEmits(['fetch-error'])
 
 const weatherData = ref(null)
-const loading     = ref(true)
-const error       = ref(false)
 
 const isMobileClient = () => {
   if (typeof navigator === 'undefined') return false
@@ -56,21 +53,44 @@ const isMobileClient = () => {
 }
 
 onMounted(async () => {
-  if (isMobileClient()) {
-    loading.value = false
-    return
-  }
+  let timeoutId
+  const controller = new AbortController()
   try {
-    const { adcode }        = await getAdcode(import.meta.env.VITE_WEATHER_KEY)
-    const { lives }         = await getWeather(import.meta.env.VITE_WEATHER_KEY, adcode)
-    weatherData.value       = lives[0]
-  } catch (e) {
-    console.error('获取天气失败：', e)
-    error.value = true
-    // 向父组件抛出“fetch-error”事件
-    emit('fetch-error', e)
+    // Bound the optional fetch so a stalled weather API cannot interfere with page transitions.
+    timeoutId = window.setTimeout(() => controller.abort(), 10_000)
+
+    // On mobile this widget is intentionally omitted; don't show a loader or placeholders.
+    if (isMobileClient()) return
+
+    const apiKey = import.meta.env.VITE_WEATHER_KEY
+    if (!apiKey) throw new Error('VITE_WEATHER_KEY is not configured')
+
+    const location = await getAdcode(apiKey, controller.signal)
+    const adcode = String(location?.adcode ?? '').trim()
+    if (
+      !adcode ||
+      (location?.status != null && String(location.status) !== '1')
+    ) {
+      throw new Error('Weather location response is invalid')
+    }
+
+    const response = await getWeather(apiKey, adcode, controller.signal)
+    const current = Array.isArray(response?.lives) ? response.lives[0] : null
+    if (
+      !current ||
+      typeof current !== 'object' ||
+      !current.city ||
+      (response?.status != null && String(response.status) !== '1')
+    ) {
+      throw new Error('Weather response is invalid')
+    }
+
+    weatherData.value = current
+  } catch (error) {
+    weatherData.value = null
+    emit('fetch-error', error)
   } finally {
-    loading.value = false
+    window.clearTimeout(timeoutId)
   }
 })
 </script>

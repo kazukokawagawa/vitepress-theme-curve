@@ -114,7 +114,8 @@ export default withPwa(
       lineNumbers: true,
       toc: { level: [1, 2, 3] },
       image: {
-        lazyLoading: true,
+        // VitePress 2 image option.
+        lazyLoad: true,
       },
       config: (md) => markdownConfig(md, themeConfig),
     },
@@ -158,12 +159,7 @@ export default withPwa(
     },
     // transformHtml
     transformHtml: (html) => {
-      // VitePress 1.6.4 emits an empty vp-icons.css preload for custom themes.
-      const withoutEmptyIconPreload = html.replace(
-        /\s*<link rel="preload stylesheet" href="\/vp-icons\.css" as="style">/,
-        "",
-      );
-      return jumpRedirect(withoutEmptyIconPreload, themeConfig);
+      return jumpRedirect(html, themeConfig);
     },
     // buildEnd
     buildEnd: async (config) => {
@@ -193,8 +189,7 @@ export default withPwa(
       resolve: {
         // 配置路径别名
         alias: {
-          // eslint-disable-next-line no-undef
-          "@": path.resolve(__dirname, "./theme"),
+          "@": path.resolve(import.meta.dirname, "./theme"),
         },
       },
       css: {
@@ -222,7 +217,7 @@ export default withPwa(
     pwa: {
       registerType: "autoUpdate",
       
-      workbox: {
+      generateSW: {
         clientsClaim: true,
         skipWaiting: true,
         cleanupOutdatedCaches: true,
@@ -259,7 +254,6 @@ export default withPwa(
         ],
         // 缓存文件
         globPatterns: ["**/*.{js,css,html,ico,png,jpg,jpeg,gif,svg,woff2,ttf}"],
-        globIgnores: ["**/vp-icons.css"],
         // 排除路径
         navigateFallbackDenylist: [/^\/sitemap.xml$/, /^\/rss.xml$/, /^\/robots.txt$/, /^\/redirect(?:\.html)?(?:\/|$)/],
       },
